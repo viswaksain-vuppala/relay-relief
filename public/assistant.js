@@ -98,11 +98,17 @@ function attentionReport(s) {
         '. The assigned cargo has no delivery ETA.');
     }
     if (unassigned) {
-      const available = depots.reduce((sum, depot) => sum + s.stock[depot][goods.indexOf(o.item)], 0);
+      const compatible = o.cold ? ['north'] : depots;
+      const available = compatible.reduce((sum, depot) => sum + s.stock[depot][goods.indexOf(o.item)], 0);
       const shortage = Math.max(0, unassigned - available);
       notes.push(unassigned + ' ' + units[o.item] + ' unassigned. ' + o.reason);
-      if (shortage) notes.push('This request alone needs ' + shortage + ' more ' +
-        units[o.item] + ' than the hubs currently have free. Open Resources → Restock.');
+      if (shortage) {
+        const supply = o.cold ? 'refrigerated ' + units[o.item] : units[o.item];
+        const location = o.cold ? ' at ' + name('north') : '';
+        const freeStock = o.cold ? 'Secunderabad currently has free' : 'the hubs currently have free';
+        notes.push('This request alone needs ' + shortage + ' more ' + supply +
+          ' than ' + freeStock + '. Open Resources → Restock' + location + '.');
+      }
     }
     if (!needsAction) {
       const next = Math.min(...trucks.map(v => eta(s, v)));
