@@ -6,7 +6,7 @@ for (const [path, type] of Object.entries({
   '/': 'text/html',
   '/mark.svg': 'image/svg+xml',
   '/style.css': 'text/css',
-  ...Object.fromEntries(['app', 'engine', 'network', 'map', 'icons', 'assistant', 'intake', 'weather'].map(x => ['/' + x + '.js', 'javascript']))
+  ...Object.fromEntries(['app', 'engine', 'network', 'map', 'icons', 'assistant', 'intake', 'weather', 'planning', 'panels'].map(x => ['/' + x + '.js', 'javascript']))
 })) {
   const r = await fetch(new URL(path, base), {
     redirect: 'error',
@@ -20,7 +20,10 @@ for (const [path, type] of Object.entries({
   if (path === '/') assert.match(text, /Relay · Relief operations/);
   console.log('OK', path);
 }
-for (const path of ['/server.js', '/.env', '/package.json']) {
+const health = await fetch(new URL('/api/relay',base),{redirect:'error',signal:AbortSignal.timeout(12000)});
+assert.equal(health.status,200);
+assert.equal((await health.json()).ok,true);
+for (const path of ['/backend/gemini.js','/server.js', '/.env', '/package.json']) {
   const r = await fetch(new URL(path, base), {
     redirect: 'manual',
     signal: AbortSignal.timeout(12000)

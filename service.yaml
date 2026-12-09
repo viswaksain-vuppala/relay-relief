@@ -1,0 +1,36 @@
+# Replace PROJECT_ID and provision the image and secret before deployment.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: relay-relief
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: '0'
+        autoscaling.knative.dev/maxScale: '1'
+    spec:
+      containerConcurrency: 16
+      timeoutSeconds: 30
+      containers:
+        - image: asia-south1-docker.pkg.dev/PROJECT_ID/relay/relay:latest
+          ports:
+            - containerPort: 8080
+          resources:
+            limits:
+              cpu: '1'
+              memory: 512Mi
+          env:
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: relay-gemini
+                  key: latest
+          startupProbe:
+            httpGet:
+              path: /api/relay
+              port: 8080
+          livenessProbe:
+            httpGet:
+              path: /api/relay
+              port: 8080

@@ -5,3 +5,8 @@
 !package.json
 !vercel.json
 !Dockerfile
+
+!api/
+!api/**
+!backend/
+!backend/**

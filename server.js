@@ -1,3 +1,4 @@
+import api from './api/relay.js';
 import http from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname } from 'node:path';
@@ -25,6 +26,7 @@ export async function createServer() {
   }
   return http.createServer((req, res) => {
     const path = req.url.split('?')[0];
+    if (path === '/api/relay') return api(req,res);
     const asset = files.get(path === '/' ? '/index.html' : path);
     if (!['GET', 'HEAD'].includes(req.method)) {
       res.writeHead(405, {

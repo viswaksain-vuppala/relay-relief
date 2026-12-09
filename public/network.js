@@ -44,13 +44,43 @@ export const roads = [['west', 'w', 5, 99, [[197, 146], [218, 162]]], ['w', 'l',
   points: [nodes[a].slice(0, 2), ...bends, nodes[b].slice(0, 2)],
   label: i === 9 ? 'Musi Bridge' : i === 18 ? 'Kachiguda crossing' : name(a) + ' – ' + name(b)
 }));
-export const blocked = (s, r) => s.closed.includes(r.id) || s.rain >= r.limit;
+// Fictional exercise limits, never field guidance. Regional readings are manual.
+export const sectors = ['West', 'River', 'East'];
+export function sector(r) {
+  const x = (nodes[r.a][0] + nodes[r.b][0]) / 2;
+  return x < 340 ? 'West' : x > 580 ? 'East' : 'River';
+}
+export const profiles = {
+  'R-01': ['Refrigerated van', 260, 20, 65, true],
+  'R-02': ['Heavy truck', 450, 35, 75, false],
+  'R-03': ['Box truck', 320, 30, 65, false],
+  'R-04': ['Refrigerated van', 200, 20, 65, true],
+  'R-05': ['High-clearance truck', 310, 55, 85, false],
+  'R-06': ['Light van', 150, 15, 55, false]
+};
+export const kg = { Water: 3, Food: 1, Medical: 2, Blankets: 1 };
+export function equipment(id) {
+  const [kind, payload, flood, wind, cold] = profiles[id];
+  return {kind, payload, flood, wind, cold};
+}
+export function exclusion(s, r, vehicle) {
+  if (s.closed.includes(r.id)) return 'manual closure';
+  if (s.rain >= r.limit) return 'rain closure';
+  if (!vehicle) return '';
+  const z = s.zones?.[sector(r)];
+  if (!z) return '';
+  const limit = equipment(vehicle.id);
+  if (z.flood > limit.flood) return sector(r) + ' flood exceeds ' + limit.flood + ' cm';
+  if (z.wind > limit.wind) return sector(r) + ' wind exceeds ' + limit.wind + ' km/h';
+  return '';
+}
+export const blocked = (s, r, vehicle) => Boolean(exclusion(s, r, vehicle));
 export const duration = (s, r) => Math.ceil(r.time * (s.rain >= 12 ? 1.35 : s.rain >= 6 ? 1.12 : 1));
 export const other = (r, id) => r.a === id ? r.b : r.a;
 const adjacency = Object.fromEntries(Object.keys(nodes).map(id => [id, roads.filter(r => r.a === id || r.b === id)]));
 
 // Dijkstra on the open network. Unreachable is distinct from already there.
-export function route(s, from, to) {
+export function route(s, from, to, vehicle) {
   const best = new Map([[from, {
       minutes: 0,
       path: []
@@ -67,7 +97,7 @@ export function route(s, from, to) {
     if (here === to) return best.get(here);
     visited.add(here);
     for (const r of adjacency[here]) {
-      if (blocked(s, r)) continue;
+      if (blocked(s, r, vehicle)) continue;
       const next = other(r, here),
         minutes = cost + duration(s, r);
       if (minutes < (best.get(next)?.minutes ?? Infinity)) best.set(next, {

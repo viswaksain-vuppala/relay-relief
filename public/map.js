@@ -20,7 +20,7 @@ function point(pts, f) {
   return pts.at(-1);
 }
 function marker([x, y], type, color, action, id, title) {
-  return `<g transform="translate(${x} ${y})" class="marker" data-act="${action}" data-id="${id}"><title>${title}</title>${type === 'truck' ? '<circle r="15" fill="' + color + '" stroke="white" stroke-width="3"/>' : '<rect x="-17" y="-17" width="34" height="34" rx="9" fill="' + color + '" stroke="white" stroke-width="3"/>'}<g transform="translate(-10 -10)" color="white">${icon(type, 20)}</g></g>`;
+  return `<g transform="translate(${x} ${y})" class="marker" tabindex="0" role="button" aria-label="${title}" data-act="${action}" data-id="${id}"><title>${title}</title>${type === 'truck' ? '<circle r="15" fill="' + color + '" stroke="white" stroke-width="3"/>' : '<rect x="-17" y="-17" width="34" height="34" rx="9" fill="' + color + '" stroke="white" stroke-width="3"/>'}<g transform="translate(-10 -10)" color="white">${icon(type, 20)}</g></g>`;
 }
 export function map(s, zoom = 1, center = [450, 220], hazards = true) {
   const closed = roads.filter(r => blocked(s, r));
@@ -31,7 +31,7 @@ export function map(s, zoom = 1, center = [450, 220], hazards = true) {
   let paths = '',
     trucks = '';
   for (const v of s.fleet.filter(v => v.job)) {
-    const tail = v.loaded ? [] : route(s, v.pickup, order(s, v).site)?.path ?? [];
+    const tail = v.loaded ? [] : route(s, v.pickup, order(s, v).site, v)?.path ?? [];
     for (const id of [...v.path, ...tail]) {
       const p = roads[id].points;
       paths += line(p, 'white', 9) + line(p, '#1866dc', 5);
@@ -46,5 +46,12 @@ export function map(s, zoom = 1, center = [450, 220], hazards = true) {
   }
   const w = 900 / zoom,
     h = 440 / zoom;
-  return `<svg class="atlas" aria-hidden="true" viewBox="${center[0] - w / 2} ${center[1] - h / 2} ${w} ${h}" preserveAspectRatio="xMidYMid meet">${terrain}${zones}${paths}${closed.map(r => line(r.points, '#cd3928', 4, 'stroke-dasharray="7 6"') + marker(point(r.points, .5), 'alert', '#be3622', 'roads', r.id, r.label + ' closed')).join('')}${depots.map(id => marker(nodes[id], 'depot', '#087d64', 'stock', id, nodes[id][2])).join('')}${sites.map(id => marker(nodes[id], 'tent', '#df5122', 'site', id, nodes[id][2])).join('')}${trucks}</svg>`;
+  return `<svg class="atlas" role="group" aria-label="Exercise map. Select a hub, site or vehicle for details." viewBox="${center[0] - w / 2} ${center[1] - h / 2} ${w} ${h}" preserveAspectRatio="xMidYMid meet">${terrain}${zones}${paths}${closed.map(r => line(r.points, '#cd3928', 4, 'stroke-dasharray="7 6"') + marker(point(r.points, .5), 'alert', '#be3622', 'roads', r.id, r.label + ' closed')).join('')}${depots.map(id => marker(nodes[id], 'depot', '#087d64', 'stock', id, nodes[id][2])).join('')}${sites.map(id => marker(nodes[id], 'tent', '#df5122', 'site', id, nodes[id][2])).join('')}${trucks}</svg>`;
+}
+
+export function overlay(a,b) {
+  const draw = (ids, color, width, dash='') => ids.map(i => line(roads[i].points,color,width,dash)).join('');
+  return '<svg class="routeMap" role="img" aria-label="Current route in solid blue. Preview in dashed orange. Shared roads show both colours." viewBox="0 0 900 440">' +
+    terrain.replace(/id="/g,'id="preview-').replace(/url\(#/g,'url(#preview-') + draw(a,'#135cc1',10) + draw(b,'#a33d0a',5,'stroke-dasharray="11 7"') +
+    '<text x="482" y="342" font-size="15" fill="#172339">Musi Bridge</text></svg>';
 }
