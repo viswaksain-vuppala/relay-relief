@@ -8,7 +8,11 @@ The opening scenario contains four relief requests, three regional hubs, six veh
 
 **Training only.** The road network, vehicles, depots, incidents and deliveries are fictional. Never use this app to navigate, place real orders or make field safety decisions.
 
+[Open the public Vercel demo](https://relay-relief.vercel.app/)
+
 ## Try the demo in 90 seconds
+
+Open **Compare delivery outlooks** on Operations. The opening shift starts at 10:05 IST. Under current conditions, all 350 units arrive by 10:25. Select **Musi Bridge closed** and only 270 arrive in that window. The clinic’s 80 medical kits are still due. Close the preview and check the exercise clock. Each forecast runs the real dispatcher on a separate copy of the ledger.
 
 1. Start from **Operations**. Leave the clock paused. Open **Ask Relay** and select **What if Musi Bridge closes?** The preview uses a copy of the exercise. R-01 has 80 medical kits and its remaining journey changes from 18 to 24 minutes.
 2. Close the assistant. Choose **Scenario → Close Musi Bridge** below the map. The route moves to High crossing. Open R-01 to see the new path. The activity log explains the change.
@@ -66,7 +70,20 @@ npm start
 
 Open [localhost](http://127.0.0.1:8080). In another terminal run `node scripts/smoke.js` to check the real HTTP responses. To check a deployment, pass its public HTTPS origin as the first argument. The smoke check sends no credentials, rejects redirects, checks the HTML and every module, and checks that private files are unavailable.
 
-Vercel serves only `public/` with the **Other** preset. The same headers and assets are used by the optional Node server. For a container build, run `docker build -t relay .` and `docker run --rm -p 8080:8080 relay`. Use a public Cloud Run service for an event that specifically requires a Cloud Run URL. A Vercel URL belongs in the demo or backup field.
+Vercel serves only `public/` with the **Other** preset. The same headers and assets are used by the optional Node server. For a container build, run `docker build -t relay .` and `docker run --rm -p 8080:8080 relay`. The PromptWars submission guide requires a public Cloud Run deployment. Use the Vercel deployment as the demo or backup.
+
+### Publish the same build to Google Cloud Run
+
+Open [Google Cloud Shell](https://shell.cloud.google.com/) with the event-provided, billing-enabled project selected. Clone this repository and enter its directory as shown above. Confirm the selected project before deploying. A source deployment builds the included Dockerfile. The following example uses Mumbai, allows the service to scale to zero and caps it at one instance. Build, storage or traffic charges can still apply.
+
+```sh
+gcloud config get-value project
+gcloud run deploy relay-relief --source . --region asia-south1 --allow-unauthenticated --min 0 --max 1
+RELAY_URL=$(gcloud run services describe relay-relief --region asia-south1 --format='value(status.url)')
+node scripts/smoke.js "$RELAY_URL"
+```
+
+Open the returned URL in a signed-out window and try the bridge preview. Keep the service available until winners are announced. The event also asks for a public LinkedIn post about the problem, approach and tools, and this clone URL: `https://github.com/viswaksain-vuppala/relay-relief.git`. [Google’s deployment guide](https://cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-nodejs-service)
 
 ## Evidence for the seven evaluation areas
 
@@ -75,7 +92,7 @@ Vercel serves only `public/` with the **Other** preset. The same headers and ass
 | Code quality | Separate network, simulation, intent, intake, weather, map and UI modules. The engine runs without a browser. |
 | Security | Allowlisted actions and IDs, bounded quantities, escaped chat, text-only model output, restrictive CSP, no client secrets, a static public directory and non-root container. No real personal or patient data should be entered. |
 | Efficiency | Adjacency lists, small in-memory graph, bounded history, no external map tiles, no third-party runtime packages. Ordinary ticks reconsider assignments only when a truck is released. |
-| Testing | Node tests compare shortest paths with Floyd–Warshall across all location pairs in three weather states. Other tests cover 400 disruptions, conservation, isolation, recovery, priority, invalid input, weather failures, language parsing and HTTP handling. |
+| Testing | Node tests compare shortest paths with Floyd–Warshall across all location pairs in three weather states. Forecast tests compare projected deliveries with actual receipts under closures, heavy rain and stock shortages. Other tests cover 400 disruptions, conservation, isolation, recovery, priority, invalid input, weather failures, language parsing and HTTP handling. |
 | Accessibility | Semantic headings, labelled forms, native modal dialogs, visible focus, skip link, status announcements, text labels alongside colour, reduced motion and keyboard alternatives to the map. Tables scroll on small screens. |
 | Problem alignment | Change rain, close a road, remove an idle vehicle or restock a hub. Observe changes in routes, ETAs, allocations and the decision log. |
 | Google services | Inspect the optional on-device Gemini handover, Maps neighbourhood links and portable Cloud Run container. |
