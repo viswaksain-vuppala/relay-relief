@@ -1225,3 +1225,40 @@ details form {
 details p {
   font-size: 13px;
 }
+
+.outlook, .outlook > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.outlook {
+  justify-content: space-between;
+  padding: 16px 21px;
+  flex-wrap: wrap;
+  border-left: 4px solid var(--blue);
+}
+.outlook small, .outlook p, .projection span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.outlook h2 {
+  margin: 2px 0;
+}
+.projection {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 18px 0 10px;
+}
+.projection > div {
+  padding: 10px;
+  background: #edf4fc;
+  border-radius: 8px;
+}
+.projection strong, .projection span {
+  display: block;
+}
+.projection strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
