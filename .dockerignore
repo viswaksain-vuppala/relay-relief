@@ -1,0 +1,7 @@
+**
+!public/
+!public/**
+!server.js
+!package.json
+!vercel.json
+!Dockerfile
