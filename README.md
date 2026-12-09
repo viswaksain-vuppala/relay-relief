@@ -1,4 +1,4 @@
-# Relay
+# Relay Relief
 
 **PromptWars × NIAT Aurora · Autonomous Emergency Response & Supply Chain Logistics Swarm**
 
@@ -8,16 +8,16 @@ The opening scenario contains four relief requests, three regional hubs, six veh
 
 **Training only.** The road network, vehicles, depots, incidents and deliveries are fictional. Never use this app to navigate, place real orders or make field safety decisions.
 
-[Open the public Vercel demo](https://relay-relief.vercel.app/)
+[Open the public Vercel demo](https://relay-relief.vercel.app/) · [View automated checks](https://github.com/viswaksain-vuppala/relay-relief/actions/workflows/check.yml)
 
 ## Try the demo in 90 seconds
 
-Open **Compare delivery outlooks** on Operations. The opening shift starts at 10:05 IST. Under current conditions, all 350 units arrive by 10:25. Select **Musi Bridge closed** and only 270 arrive in that window. The clinic’s 80 medical kits are still due. Close the preview and check the exercise clock. Each forecast runs the real dispatcher on a separate copy of the ledger.
+Start with a fresh exercise using **Reset exercise** if you have made earlier changes. Open **Compare delivery outlooks** on Operations. The opening shift starts at 10:05 IST. Under current conditions, all 350 units arrive by 10:25. Select **Musi Bridge closed** and only 270 arrive in that window. The clinic’s 80 medical kits are still due. Close the preview and check the exercise clock. Each forecast runs the real dispatcher on a separate copy of the ledger.
 
 1. Start from **Operations**. Leave the clock paused. Open **Ask Relay** and select **What if Musi Bridge closes?** The preview uses a copy of the exercise. R-01 has 80 medical kits and its remaining journey changes from 18 to 24 minutes.
 2. Close the assistant. Choose **Scenario → Close Musi Bridge** below the map. The route moves to High crossing. Open R-01 to see the new path. The activity log explains the change.
 3. Select **New request**. Ask for **500 medical kits** at Afzalgunj clinic with critical priority. Inspect **Requests**. The planner splits the order across available trucks and keeps unmet demand visible.
-4. Advance the clock using **+5 min** or **Run**. Only 150 additional medical kits were available. Use **Resources → Restock** to receive 350 more at Secunderabad. The planner assigns more trips as vehicles become free.
+4. Open **Ask Relay → Which requests are urgent?**. The answer puts **RQ-105** first and reports a **350-kit inventory shortfall**. Use **Resources → Restock** to add 350 medical kits at Secunderabad. Ask again to see whether the remaining constraint is vehicle availability or routing. Advance the clock using **+5 min** or **Run** to see additional trips assigned as trucks become available.
 5. Open **Activity**. Filter by agent or export the last 200 decisions to CSV for a shift review. Use **Reset exercise** to replay the same starting conditions.
 
 For a second demonstration, paste “Urgent, Mehdipatnam camp needs 180 water packs” into the field report helper. It fills the form for review. Try “తార్నాక 40 దుప్పట్లు వెంటనే” for Telugu. Reports with multiple quantities or multiple sites require clarification.
@@ -43,7 +43,7 @@ For each item, initial stock plus restocks equals available stock plus assigned 
 
 ## AI and Google services
 
-- **Ask Relay** uses an in-browser multinomial Naive Bayes classifier trained on small, labelled intent examples. ID lookups and a counterfactual bridge closure use explicit handlers. Answers read the current ledger. The assistant is read-only, has a limited vocabulary and can misclassify unfamiliar wording.
+- **Ask Relay** uses an in-browser multinomial Naive Bayes classifier trained on small, labelled intent examples. ID lookups and a counterfactual bridge closure use explicit handlers. Answers read the current ledger. The urgent request report puts requests with unassigned demand or cargo without a delivery ETA ahead of critical shipments that are already moving. Within each group, it uses request priority and age. It shows the affected vehicles or computes a per-request shortfall from free stock across the hubs. The assistant is read-only, has a limited vocabulary and can misclassify unfamiliar wording.
 - **Google Gemini Nano** can draft a shift handover locally through Chrome’s Prompt API. Open Ask Relay and choose **Prepare handover**. It uses only aggregate exercise totals, checks model availability first and never downloads a model automatically. If unavailable, Relay gives the same factual totals directly. Verify any generated wording. Model output has no dispatch authority.
 - **Google Maps** opens the real neighbourhood for geographic context from request details and the hub inventory dialog. Fictional roads and incident coordinates are never sent as navigation instructions.
 - **Google Sheets** can import the UTF-8 CSV decision log using File → Import. This is a manual export with no account permissions or automatic upload.
@@ -89,12 +89,12 @@ Open the returned URL in a signed-out window and try the bridge preview. Keep th
 
 | Area | What to inspect |
 | --- | --- |
-| Code quality | Separate network, simulation, intent, intake, weather, map and UI modules. The engine runs without a browser. |
-| Security | Allowlisted actions and IDs, bounded quantities, escaped chat, text-only model output, restrictive CSP, no client secrets, a static public directory and non-root container. No real personal or patient data should be entered. |
+| Code quality | [Routing graph](public/network.js), [simulation and dispatch](public/engine.js), and [assistant and forecasts](public/assistant.js) are separate modules. The simulation runs without a browser. |
+| Security | Allowlisted actions and IDs, bounded quantities, escaped chat, and text-only model output. The [HTTP server](server.js) serves the public assets with [restrictive headers](vercel.json). The [container](Dockerfile) runs as a non-root user. |
 | Efficiency | Adjacency lists, small in-memory graph, bounded history, no external map tiles, no third-party runtime packages. Ordinary ticks reconsider assignments only when a truck is released. |
-| Testing | Node tests compare shortest paths with Floyd–Warshall across all location pairs in three weather states. Forecast tests compare projected deliveries with actual receipts under closures, heavy rain and stock shortages. Other tests cover 400 disruptions, conservation, isolation, recovery, priority, invalid input, weather failures, language parsing and HTTP handling. |
-| Accessibility | Semantic headings, labelled forms, native modal dialogs, visible focus, skip link, status announcements, text labels alongside colour, reduced motion and keyboard alternatives to the map. Tables scroll on small screens. |
-| Problem alignment | Change rain, close a road, remove an idle vehicle or restock a hub. Observe changes in routes, ETAs, allocations and the decision log. |
+| Testing | Run `npm run check` for 22 tests. [Engine tests](test/engine.test.js) cover shortest paths, stock conservation across 400 disruptions, forecast accuracy, and triage before and after a restock or road reopening. [Integration tests](test/integration.test.js) cover the weather feed and HTTP handling. |
+| Accessibility | Labelled forms, native dialogs, visible focus, status announcements, reduced motion, and text alternatives to the map. The [browser suite](scripts/browser.cjs) runs workflows and axe checks at 390 px and 1440 px. |
+| Problem alignment | The walkthrough demonstrates a route disruption delaying 80 medical kits and a separate 350-kit stock deficit. The decision log records vehicle assignments, reroutes, and inventory reservations. |
 | Google services | Inspect the optional on-device Gemini handover, Maps neighbourhood links and portable Cloud Run container. |
 
 ## Before real field use
