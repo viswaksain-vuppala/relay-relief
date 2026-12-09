@@ -1,4 +1,4 @@
-import { goods, units, depots, sites, name, blocked, roads } from './network.js';
+import { goods, units, depots, sites, levels, name, blocked, roads } from './network.js';
 import { apply, eta, remaining, itinerary, order, status, clock } from './engine.js';
 
 // Small supervised multinomial Naive Bayes intent model. The model chooses
@@ -81,6 +81,43 @@ function bridgeImpact(s) {
   }
   return ['Preview only. Closing Musi Bridge affects ' + changes.length + ' active routes.', ...changes].join('\n');
 }
+// Separate requests needing intervention from critical loads already moving.
+function attentionReport(s) {
+  const queue = [];
+  for (const o of s.orders) {
+    if (o.done === o.qty) continue;
+    const unassigned = remaining(o);
+    const trucks = s.fleet.filter(v => v.job === o.id);
+    const delayed = trucks.filter(v => eta(s, v) === null);
+    const needsAction = unassigned > 0 || delayed.length > 0;
+    if (!needsAction && o.priority !== 'Critical') continue;
+
+    const notes = [];
+    if (delayed.length) {
+      notes.push('Review Roads for ' + delayed.map(v => v.id).join(', ') +
+        '. The assigned cargo has no delivery ETA.');
+    }
+    if (unassigned) {
+      const available = depots.reduce((sum, depot) => sum + s.stock[depot][goods.indexOf(o.item)], 0);
+      const shortage = Math.max(0, unassigned - available);
+      notes.push(unassigned + ' ' + units[o.item] + ' unassigned. ' + o.reason);
+      if (shortage) notes.push('This request alone needs ' + shortage + ' more ' +
+        units[o.item] + ' than the hubs currently have free. Open Resources → Restock.');
+    }
+    if (!needsAction) {
+      const next = Math.min(...trucks.map(v => eta(s, v)));
+      notes.push('Track the assigned load. Next arrival in ' + next + ' exercise minutes.');
+    }
+    queue.push({o, needsAction, notes});
+  }
+  queue.sort((a, b) => Number(b.needsAction) - Number(a.needsAction) ||
+    levels.indexOf(a.o.priority) - levels.indexOf(b.o.priority) || a.o.at - b.o.at);
+  if (!queue.length) return 'No critical, held or unassigned demand.';
+  return queue.map(({o, needsAction, notes}, i) =>
+    (i === 0 ? (needsAction ? 'Review first' : 'Monitor first') + ' · ' : '') +
+    o.id + ' · ' + name(o.site) + ' · ' + o.priority + '. ' + notes.join(' ')
+  ).join('\n');
+}
 export function ask(s, text) {
   const q = text.trim().toLowerCase(),
     id = q.match(/\b(rq|r)[ -]?(\d+)\b/);
@@ -116,7 +153,7 @@ export function ask(s, text) {
     case 'route':
       return active.map(describe).join('\n') || 'No active deliveries.';
     case 'urgent':
-      return s.orders.filter(o => remaining(o) || o.priority === 'Critical' && o.done < o.qty || active.some(v => v.job === o.id && v.hold)).map(o => o.id + ' · ' + name(o.site) + ' · ' + o.priority + ' · ' + status(o) + ' · ' + remaining(o) + ' unassigned. ' + o.reason).join('\n') || 'No critical, held or unassigned demand.';
+      return attentionReport(s);
     case 'summary':
       return brief(s);
     default:
