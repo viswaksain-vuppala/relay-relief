@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, initial, replay, remaining, eta, status, clock } from '../public/engine.js';
 import { roads, nodes, depots, goods, stock, blocked, route, duration } from '../public/network.js';
-import { ask, intent } from '../public/assistant.js';
+import { ask, intent, outlook } from '../public/assistant.js';
 import { map } from '../public/map.js';
 const tick = (s, n) => apply(s, {
   type: 'tick',
@@ -264,4 +264,46 @@ test('ambiguous reports and invalid quantities require clarification', () => {
   });
   for (const text of ['-2 kits', '2.5 meals', '10000 blankets']) assert.equal(parseReport(text).qty, '');
   assert.throws(() => parseReport('x'.repeat(301)));
+});
+
+test('20-minute outlook reproduces actual receipts under each scenario and leaves the ledger intact', () => {
+  const s = initial();
+  const original = structuredClone(s);
+  for (const scenario of ['current', 'bridge', 'rain']) {
+    const comparison = outlook(s, scenario);
+    const actual = structuredClone(s);
+    if (scenario === 'bridge') close(actual, 9);
+    if (scenario === 'rain') rain(actual, 15);
+    tick(actual, 20);
+    assert.deepEqual(comparison.requests.map(row => row.arriving), actual.orders.map(o => o.done));
+    assert.equal(comparison.unassigned, actual.orders.reduce((total, o) => total + remaining(o), 0));
+    assert.equal(comparison.until, clock(actual.time));
+  }
+  assert.equal(outlook(s).arriving, 350);
+  assert.equal(outlook(s, 'bridge').arriving, 270);
+  assert.deepEqual(s, original);
+  assert.throws(() => outlook(s, 'unknown'));
+});
+
+test('outlook respects existing closures, partial receipts and the end of the exercise', () => {
+  const s = initial();
+  close(s, 9);
+  tick(s, 5);
+  request(s, 500);
+  assert.deepEqual(outlook(s, 'bridge'), outlook(s));
+  const result = outlook(s);
+  assert.ok(result.unassigned > 0);
+  assert.equal(result.requests.find(o => o.id === 'RQ-104').arriving, 0);
+  while (s.time < 10080) tick(s, Math.min(120, 10080 - s.time));
+  assert.equal(outlook(s).minutes, 0);
+  assert.equal(outlook(s).arriving, 0);
+});
+
+test('assistant handles specific disruptions and asks for clarification on unsupported ones', () => {
+  const s = initial();
+  assert.match(ask(s, 'Next 20 minutes'), /350 units expected/);
+  assert.match(ask(s, 'What if heavy rain starts?'), /Heavy rain/);
+  assert.match(ask(s, 'What if the warehouse closes?'), /Which change/);
+  assert.match(ask(s, 'What if Musi Bridge reopens?'), /Which change/);
+  assert.match(ask(s, 'What if rainfall reaches 115 mm/h?'), /Which change/);
 });
