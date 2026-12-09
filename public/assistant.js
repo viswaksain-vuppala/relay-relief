@@ -1,5 +1,5 @@
 import { goods, units, depots, sites, name, blocked, roads } from './network.js';
-import { apply, eta, remaining, itinerary, order, status } from './engine.js';
+import { apply, eta, remaining, itinerary, order, status, clock } from './engine.js';
 
 // Small supervised multinomial Naive Bayes intent model. The model chooses
 // a read-only query. All quantities and predictions come from the planner.
@@ -25,6 +25,62 @@ export function brief(s) {
   const sum = f => s.orders.reduce((n, o) => n + f(o), 0);
   return sum(o => o.done) + ' of ' + sum(o => o.qty) + ' units delivered. ' + sum(o => o.sent) + ' assigned and ' + sum(remaining) + ' unassigned. ' + s.fleet.filter(v => v.hold).length + ' vehicles on hold. ' + roads.filter(r => blocked(s, r)).length + ' roads closed.';
 }
+// Project deliveries with the same dispatcher and clock used by the live exercise.
+export const outlookCases = Object.freeze({
+  current: 'Current conditions',
+  bridge: 'Musi Bridge closed',
+  rain: 'Heavy rain · 15 mm/h'
+});
+
+function changeConditions(copy, scenario) {
+  if (!Object.hasOwn(outlookCases, scenario)) throw Error('Unknown outlook scenario');
+  if (scenario === 'rain' && copy.rain !== 15) apply(copy, {type: 'rain', value: 15});
+  if (scenario === 'bridge' && !blocked(copy, roads[9])) apply(copy, {type: 'road', id: 9});
+}
+
+export function outlook(s, scenario = 'current') {
+  const copy = structuredClone(s);
+  changeConditions(copy, scenario);
+  const minutes = Math.min(20, 10080 - s.time);
+  if (minutes) apply(copy, {type: 'tick', n: minutes});
+  const requests = copy.orders.map((o, index) => ({
+    id: o.id, site: o.site, item: o.item,
+    arriving: o.done - s.orders[index].done,
+    outstanding: o.qty - o.done,
+    unassigned: remaining(o)
+  }));
+  return {
+    minutes, until: clock(copy.time), requests,
+    arriving: requests.reduce((total, row) => total + row.arriving, 0),
+    outstanding: requests.reduce((total, row) => total + row.outstanding, 0),
+    unassigned: requests.reduce((total, row) => total + row.unassigned, 0)
+  };
+}
+
+function forecastText(s, scenario) {
+  const projection = outlook(s, scenario);
+  const rows = projection.requests.filter(row => row.arriving || row.outstanding);
+  return outlookCases[scenario] + ' through ' + projection.until + ' IST. ' +
+    projection.arriving + ' units expected to arrive, ' + projection.outstanding + ' still due.' +
+    rows.map(row => '\n' + row.id + ' · ' + name(row.site) + ' · ' + row.arriving + ' ' +
+      units[row.item] + ' arriving, ' + row.unassigned + ' unassigned.').join('');
+}
+
+function bridgeImpact(s) {
+  if (blocked(s, roads[9])) return 'Musi Bridge is already closed. Open Roads for current conditions.';
+  const copy = structuredClone(s);
+  changeConditions(copy, 'bridge');
+  const changes = [];
+  for (const vehicle of s.fleet.filter(v => v.job)) {
+    const next = copy.fleet.find(v => v.id === vehicle.id);
+    const before = eta(s, vehicle);
+    const after = eta(copy, next);
+    if (before === after && itinerary(s, vehicle) === itinerary(copy, next)) continue;
+    const time = n => n === null ? 'ETA unavailable' : n + ' min';
+    changes.push(vehicle.id + ' · ' + time(before) + ' → ' + time(after) + '. ' + itinerary(copy, next));
+  }
+  return ['Preview only. Closing Musi Bridge affects ' + changes.length + ' active routes.', ...changes].join('\n');
+}
 export function ask(s, text) {
   const q = text.trim().toLowerCase(),
     id = q.match(/\b(rq|r)[ -]?(\d+)\b/);
@@ -38,22 +94,17 @@ export function ask(s, text) {
     if (o) return [name(o.site) + ' · ' + status(o) + ' · ' + o.done + '/' + o.qty + ' ' + units[o.item] + ' received. ' + o.reason, ...active.filter(v => v.job === key).map(describe)].join('\n');
     return 'No record for ' + key + '. Try R-01 or RQ-101.';
   }
-  if (/what if|simulate|bridge fails/.test(q)) {
-    if (blocked(s, roads[9])) return 'Musi Bridge is already closed. Check Routes for current paths.';
-    const copy = structuredClone(s);
-    apply(copy, {
-      type: 'road',
-      id: 9
-    });
-    const changed = active.filter(v => v.path.join() !== copy.fleet.find(t => t.id === v.id).path.join());
-    return 'Preview only. Closing Musi Bridge affects ' + changed.length + ' active routes.\n' + changed.map(v => {
-      const next = copy.fleet.find(t => t.id === v.id);
-      return v.id + ' · ' + eta(s, v) + ' min → ' + (eta(copy, next) ?? 'unknown') + ' min. ' + itinerary(copy, next);
-    }).join('\n');
+  if (/what if|simulate|preview|bridge fails/.test(q)) {
+    if (/\bmusi bridge\b/.test(q) && /clos|fail|shut|block/.test(q) && !/reopen|open|doesn.t|not|never/.test(q)) return bridgeImpact(s);
+    if (/^(?:what if (?:heavy rain starts|rain(?:fall)? (?:reaches|is) 15\s*mm(?:\/h)?)|(?:simulate|preview) heavy rain)[?.!]*$/.test(q)) return forecastText(s, 'rain');
+    return 'Which change should I model? Try “What if Musi Bridge closes?” or “What if heavy rain starts?”';
   }
+  if (/next (?:20|twenty) min|delivery outlook/.test(q)) return forecastText(s, 'current');
   const site = sites.find(id => q.includes(name(id).split(' ')[0].toLowerCase()));
   if (site) return s.orders.filter(o => o.site === site).map(o => o.id + ' · ' + status(o) + ' · ' + o.done + '/' + o.qty + ' ' + units[o.item] + ' delivered. ' + o.reason).join('\n') || 'No requests at this site.';
   switch (intent(q)) {
+    case 'impact':
+      return 'For a closure preview, ask “What if Musi Bridge closes?”';
     case 'weather':
       return 'Exercise rainfall is ' + s.rain + ' mm/h. The Kachiguda crossing closes at 6 and Musi Bridge at 12 mm/h. These are fictional thresholds.';
     case 'roads':
