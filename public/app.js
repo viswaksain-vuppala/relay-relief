@@ -2,7 +2,7 @@ import { goods, units, levels, depots, sites, roads, name, nodes, blocked } from
 import { apply, replay, remaining, clock, order, eta, itinerary, status } from './engine.js';
 import { icon as I, agents } from './icons.js';
 import { map } from './map.js';
-import { ask, brief } from './assistant.js';
+import { ask, brief, outlook, outlookCases } from './assistant.js';
 import { observe } from './weather.js';
 import { parseReport, example } from './intake.js';
 const $ = id => document.getElementById(id),
@@ -48,7 +48,7 @@ const badge = (label, tone = 'gray') => '<span class="badge ' + tone + '">' + la
 const tile = (ico, tone) => '<span class="tile ' + tone + '">' + I(ico, 21) + '</span>';
 const options = (list, selected, format = x => x) => list.map(x => '<option value="' + x + '" ' + (x === selected ? 'selected' : '') + '>' + format(x) + '</option>').join('');
 const field = (label, html) => '<label>' + label + html + '</label>';
-const select = (label, id, list, value, format) => field(label, '<select name="' + id + '">' + options(list, value, format) + '</select>');
+const select = (label, id, list, value, format) => field('<span id="field-' + id + '">' + label + '</span>', '<select aria-labelledby="field-' + id + '" name="' + id + '">' + options(list, value, format) + '</select>');
 const qty = field('Quantity (units)', '<input name="qty" type="number" required min="1" max="9999" step="1" value="50">');
 const submit = label => '<button class="primary" type="submit">' + label + I('arrow') + '</button>';
 const active = () => s.fleet.filter(v => v.job);
@@ -128,13 +128,43 @@ function operations() {
   <span class="schematic">Illustrative map</span></div>
   <div class="legend"><span><i class="depot">${I('depot', 14)}</i>Supply hub</span><span><i class="site">${I('tent', 14)}</i>Relief site</span><span><i class="vehicle">${I('truck', 14)}</i>Vehicle</span><span><i class="line"></i>Route</span><span><i class="hatch"></i>Closure</span>${btn('roads', 'Roads', 'route', 'link')}</div>
   <div class="strip">${controls()}</div></section>
-  <section class="panel activity"><div class="head"><h2>Agent activity</h2><span class="online">6 agents</span></div><div class="stream" tabindex="0" aria-label="Recent decisions">${events(10)}</div><a class="all" href="#activity">View activity log ${I('arrow', 17)}</a></section></div>` + deliveries();
+  <section class="panel activity"><div class="head"><h2>Agent activity</h2><span class="online">6 agents</span></div><div class="stream" tabindex="0" role="region" aria-label="Recent decisions">${events(10)}</div><a class="all" href="#activity">View activity log ${I('arrow', 17)}</a></section></div>` + outlookPanel() + deliveries();
 }
+function outlookPanel() {
+  const arriving = active().map(v => ({v, minutes: eta(s, v)}))
+    .filter(trip => trip.minutes !== null).sort((a, b) => a.minutes - b.minutes)[0];
+  const headline = arriving ? name(order(s, arriving.v).site) + ' in ' + arriving.minutes + ' min' : 'No scheduled arrival';
+  const detail = arriving ? arriving.v.id + ' · ' + arriving.v.qty + ' ' + units[order(s, arriving.v).item] : 'Check waiting requests and road conditions.';
+  return '<section class="panel outlook"><div>' + tile('clock', 'blue') +
+    '<div><small>Next projected arrival</small><h2>' + headline + '</h2><p>' + detail + '</p></div></div>' +
+    btn('outlook', 'Compare delivery outlooks', 'route', 'outline') + '</section>';
+}
+
+function showOutlook(scenario = 'current') {
+  const prediction = outlook(s, scenario);
+  const baseline = scenario === 'current' ? prediction : outlook(s);
+  const delta = prediction.arriving - baseline.arriving;
+  const total = (label, value) => '<div><strong>' + value + '</strong><span>' + label + '</span></div>';
+  const rows = prediction.requests.filter(row => row.arriving || row.outstanding);
+  const comparison = scenario === 'current' ? 'Choose a disruption to compare with the current plan.' :
+    delta === 0 ? 'The same number of units arrive within this window as under current conditions.' :
+    Math.abs(delta) + (delta < 0 ? ' fewer' : ' more') + ' units arrive within this window than under current conditions.';
+  show('Delivery outlook', '<p>Project the next ' + prediction.minutes + ' exercise minutes, through <b>' +
+    prediction.until + ' IST</b>. Existing stock, requests and vehicles carry forward. Your exercise clock stays at ' +
+    clock(s.time) + '.</p>' + field('<span id="case-label">Compare conditions</span>',
+    '<select id="outlook-case" aria-labelledby="case-label">' + options(Object.keys(outlookCases), scenario, id => outlookCases[id]) +
+    '</select>') + '<div class="projection" role="group" aria-label="Projected totals">' + total('Arriving', prediction.arriving) +
+    total('Still due', prediction.outstanding) + total('Unassigned', prediction.unassigned) + '</div><p role="status">' + comparison +
+    '</p>' + table(['Request', 'Destination', 'Supply', 'Arriving', 'Still due'], rows.map(row => [row.id,
+      name(row.site), units[row.item], row.arriving, row.outstanding]), 'All requests have already been delivered.') +
+    '<p class="note">Still due includes assigned cargo in transit and units awaiting allocation.</p>', true);
+}
+
 function requests() {
   return '<section class="panel"><div class="head"><h2>Relief requests</h2>' + controls() + '</div>' + table(['Request', 'Relief site', 'Priority', 'Supplies', 'Received', 'Unassigned', 'Status'], s.orders.slice().reverse().map(o => [btn('order', o.id, '', 'link', o.id), name(o.site), badge(o.priority, tone(o.priority)), o.qty + ' ' + units[o.item], o.done + ' / ' + o.qty, remaining(o), badge(status(o), tone(status(o)))]), 'No requests.') + '</section>' + deliveries();
 }
 function resources() {
-  return '<section class="panel"><div class="head"><h2>Available inventory</h2>' + btn('stock', 'Restock', 'plus', 'outline') + '</div>' + table(['Supply hub', ...goods.map(g => units[g]), ''], depots.map(p => [name(p), ...s.stock[p], btn('stock', 'Manage', 'box', 'link', p)])) + '<p class="note">Reserved cargo is excluded from available stock. New stock triggers automatic dispatch.</p></section>' + '<section class="panel"><div class="head"><h2>Vehicle fleet</h2>' + controls() + '</div>' + table(['Vehicle', 'Last checkpoint', 'Capacity', 'Status', 'Action'], s.fleet.map(v => [btn('vehicle', v.id, 'truck', 'link', v.id), name(v.node), v.cap + ' units', vehicleStatus(v), v.job ? btn('vehicle', 'Track', 'route', 'link', v.id) : btn('fleet', v.online ? 'Take off duty' : 'Return to duty', '', 'outline', v.id)])) + '</section>' + '<section class="panel"><div class="head"><h2>Network conditions</h2>' + btn('weather', 'Weather', 'rain', 'outline') + btn('roads', 'Manage roads', 'route', 'outline') + '</div></section>';
+  return '<section class="panel"><div class="head"><h2>Available inventory</h2>' + btn('stock', 'Restock', 'plus', 'outline') + '</div>' + table(['Supply hub', ...goods.map(g => units[g]), 'Action'], depots.map(p => [name(p), ...s.stock[p], btn('stock', 'Manage', 'box', 'link', p)])) + '<p class="note">Reserved cargo is excluded from available stock. New stock triggers automatic dispatch.</p></section>' + '<section class="panel"><div class="head"><h2>Vehicle fleet</h2>' + controls() + '</div>' + table(['Vehicle', 'Last checkpoint', 'Capacity', 'Status', 'Action'], s.fleet.map(v => [btn('vehicle', v.id, 'truck', 'link', v.id), name(v.node), v.cap + ' units', vehicleStatus(v), v.job ? btn('vehicle', 'Track', 'route', 'link', v.id) : btn('fleet', v.online ? 'Take off duty' : 'Return to duty', '', 'outline', v.id)])) + '</section>' + '<section class="panel"><div class="head"><h2>Network conditions</h2>' + btn('weather', 'Weather', 'rain', 'outline') + btn('roads', 'Manage roads', 'route', 'outline') + '</div></section>';
 }
 function activity() {
   return '<section class="panel"><div class="head"><h2>Decision log</h2><select aria-label="Filter by agent" id="filter">' + options(['All', ...Object.keys(agents)], filter) + '</select>' + btn('export', 'Export CSV', 'download', 'outline') + '</div><p class="note">Latest 200 decisions in exercise time. Select an agent to inspect its actions.</p>' + events() + '</section>';
@@ -212,7 +242,7 @@ async function refresh() {
   if (watch && modal.open && modal.dataset.weather === 'yes' && !modal.querySelector('input:focus')) weather();
 }
 function assistant() {
-  show('Ask Relay', '<p>Ask about this exercise. The local assistant reads current data and can preview a closure. It cannot issue dispatch commands.</p><div class="suggest">' + ['What if Musi Bridge closes?', 'Which requests are urgent?', 'Available stock', 'Track R-01', 'Situation summary'].map(q => btn('prompt', q, '', 'outline', q)).join('') + '</div><div id="chat" role="log">' + chat.map(([q, a]) => '<p><b>' + esc(q) + '</b></p><p class="answer">' + esc(a) + '</p>').join('') + '</div><form data-form="ask">' + field('Question', '<input name="question" required maxlength="180" placeholder="Which roads are closed?" autocomplete="off">') + submit('Ask Relay') + '</form><hr><h3>Google Gemini handover</h3><p>On supported Chrome devices, Gemini Nano can draft a shift note locally from the current totals. Verify the draft against the figures. A factual summary works on every device.</p>' + btn('gemini', 'Prepare handover', 'spark', 'outline') + '<p id="handover" role="status"></p>');
+  show('Ask Relay', '<p>Ask about this exercise. The local assistant reads current data and can preview a closure. It cannot issue dispatch commands.</p><div class="suggest">' + ['What if Musi Bridge closes?', 'Which requests are urgent?', 'Available stock', 'Next 20 minutes', 'Track R-01', 'Situation summary'].map(q => btn('prompt', q, '', 'outline', q)).join('') + '</div><div id="chat" role="log">' + chat.map(([q, a]) => '<p><b>' + esc(q) + '</b></p><p class="answer">' + esc(a) + '</p>').join('') + '</div><form data-form="ask">' + field('Question', '<input name="question" required maxlength="180" placeholder="Which roads are closed?" autocomplete="off">') + submit('Ask Relay') + '</form><hr><h3>Google Gemini handover</h3><p>On supported Chrome devices, Gemini Nano can draft a shift note locally from the current totals. Verify the draft against the figures. A factual summary works on every device.</p>' + btn('gemini', 'Prepare handover', 'spark', 'outline') + '<p id="handover" role="status"></p>');
   modal.querySelector('input').focus({
     preventScroll: true
   });
@@ -268,6 +298,7 @@ const handlers = {
   vehicle: id => details(s.fleet.find(v => v.id === id)),
   order: id => orderDetail(s.orders.find(o => o.id === id)),
   site: id => show(name(id), '<p>Exercise relief site</p>' + s.orders.filter(o => o.site === id).map(o => '<p>' + btn('order', o.id + ' · ' + o.qty + ' ' + units[o.item], 'list', 'link', o.id) + '</p>').join('') + btn('request', 'New request', 'plus', 'primary', id) + '<p>' + maps(id) + '</p>'),
+  outlook: () => showOutlook(),
   scenario,
   roads: roadList,
   weather,
@@ -417,6 +448,10 @@ document.addEventListener('submit', e => {
   }, f === 'stock' ? 'Stock received. Waiting requests checked.' : 'Request recorded. See Requests for allocations and shortages.');
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'outlook-case') {
+    showOutlook(e.target.value);
+    $('outlook-case').focus();
+  }
   if (e.target.id === 'filter') {
     filter = e.target.value;
     render();
