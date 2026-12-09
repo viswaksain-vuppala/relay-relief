@@ -2,7 +2,7 @@
 
 A district coordinator can compare flood disruptions, allocate limited supplies and explain each delivery decision. The Hyderabad exercise runs without a login, API key, database or model download.
 
-[Open Relay](https://relay-relief.vercel.app/) · [Service status](https://relay-relief.vercel.app/api/relay) · [Automated checks](https://github.com/viswaksain-vuppala/relay-relief/actions/workflows/check.yml)
+[Open Relay](https://relay-relief-ops.vercel.app/) · [Service status](https://relay-relief-ops.vercel.app/api/relay) · [Automated checks](https://github.com/viswaksain-vuppala/relay-relief/actions/workflows/check.yml)
 
 **Training simulation only.** Roads, vehicles, weather limits, deadlines and deliveries are fictional. Never use the routes for real navigation. No real orders are sent.
 
