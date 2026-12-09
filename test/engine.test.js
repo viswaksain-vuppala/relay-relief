@@ -307,3 +307,25 @@ test('assistant handles specific disruptions and asks for clarification on unsup
   assert.match(ask(s, 'What if Musi Bridge reopens?'), /Which change/);
   assert.match(ask(s, 'What if rainfall reaches 115 mm/h?'), /Which change/);
 });
+
+test('urgent briefing ranks shortages before routine monitoring and updates after restocking', () => {
+  const s = initial();
+  const question = 'Which requests are urgent?';
+  assert.match(ask(s, question), /^Monitor first · RQ-101.*18 exercise minutes/);
+  request(s, 500, 'Critical');
+  const before = structuredClone(s);
+  assert.match(ask(s, question), /^Review first · RQ-105.*350 more medical kits/);
+  assert.deepEqual(s, before);
+  restock(s, 350);
+  assert.doesNotMatch(ask(s, question), /350 more medical kits/);
+  for (let i = 0; i < 4; i++) tick(s, 120);
+  assert.equal(ask(s, question), 'No critical, held or unassigned demand.');
+});
+
+test('urgent briefing identifies a stranded vehicle and clears it after the road reopens', () => {
+  const s = initial();
+  for (const edge of [9, 11, 13]) close(s, edge);
+  assert.match(ask(s, 'urgent'), /^Review first · RQ-101.*Review Roads for R-01/);
+  close(s, 11);
+  assert.match(ask(s, 'urgent'), /^Monitor first · RQ-101/);
+});
